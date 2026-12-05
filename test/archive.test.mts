@@ -4,9 +4,9 @@ import {readFileSync} from 'node:fs';
 import {copyFile, mkdir, mkdtemp, readFile, readdir, rm, symlink, utimes, writeFile} from 'node:fs/promises';
 import {createRequire} from 'node:module';
 import {tmpdir} from 'node:os';
-import {join} from 'node:path';
+import {dirname, join, relative, toNamespacedPath} from 'node:path';
 import {Writable} from 'node:stream';
-import {after, before, test} from 'node:test';
+import {after, before, describe, test} from 'node:test';
 import {setTimeout as delay} from 'node:timers/promises';
 import {promisify} from 'node:util';
 import {fileURLToPath, pathToFileURL} from 'node:url';
@@ -200,6 +200,144 @@ before(async () => {
 
 after(async () => {
 	await rm(directory, {recursive: true, force: true});
+});
+
+function windowsTestPath(root: string, name: string, length: number): string
+{
+	const padding = length - join(root, name).length - 2;
+	const firstLength = Math.floor(padding / 2);
+	const secondLength = padding - firstLength;
+	assert.ok(firstLength >= 1 && secondLength <= 255);
+	const path = join(root, 'a'.repeat(firstLength), 'b'.repeat(secondLength), name);
+	assert.equal(path.length, length);
+	return path;
+}
+
+async function assertArchiveFiles(path: string, files: readonly {name: string; data: string}[]): Promise<void>
+{
+	const archive = await Archive.open(path);
+	try
+	{
+		const entries = (await archive.entries()).filter(entry => !entry.isDirectory);
+		assert.deepEqual(entries.map(entry => entry.path).sort(), files.map(file => file.name).sort());
+		assert.deepEqual(await archive.extract(files.map(file => file.name)), files.map(file => Buffer.from(file.data)));
+	}
+	finally
+	{
+		await archive.close();
+	}
+}
+
+describe('Windows long paths', () => {
+	test('opens 260-unit paths in absolute, relative, and already-prefixed forms', {
+		skip: process.platform !== 'win32',
+	}, async () => {
+		const path = windowsTestPath(directory, '読書📚.cbz', 260);
+		await mkdir(dirname(path), {recursive: true});
+		await writeFile(path, makeStoredZip([{name: 'page.txt', data: 'A page of the archive'}]));
+
+		const cwd = process.cwd();
+		process.chdir(directory);
+		try
+		{
+			for(const archivePath of [path, relative(directory, path), toNamespacedPath(path)])
+			{
+				await assert.doesNotReject(async () => {
+					const archive = await Archive.open(archivePath);
+					await archive.close();
+				}, `Could not open ${archivePath}`);
+			}
+		}
+		finally
+		{
+			process.chdir(cwd);
+		}
+	});
+
+	test('extracts to long paths and reports the unprefixed path in onExtract', {
+		skip: process.platform !== 'win32',
+	}, async () => {
+		const destination = join(directory, 'long-member-output');
+		const folders = ['読書📚' + 'a'.repeat(90), 'b'.repeat(90), 'c'.repeat(90)];
+		const entryPath = [...folders, 'page?.txt'].join('/');
+		const extractedPath = join(...folders, 'page_.txt');
+		const outputPath = join(destination, extractedPath);
+		const data = 'A page with a long destination';
+		const path = join(directory, 'long-member.zip');
+		assert.ok(path.length < 260 && destination.length < 260 && outputPath.length > 260);
+		await writeFile(path, makeStoredZip([{name: entryPath, data}]));
+		const archive = await Archive.open(path);
+		try
+		{
+			const entry = await archive.getEntry(entryPath);
+			assert.equal(entry?.extractedPath, extractedPath);
+			const reportedPaths: string[] = [];
+			await archive.extractToFolder(destination, {
+				paths: [entryPath],
+				onExtract: result => { reportedPaths.push(result.outputPath); },
+			});
+			assert.deepEqual(reportedPaths, [outputPath]);
+			assert.equal(await readFile(outputPath, 'utf8'), data);
+			await assert.rejects(archive.extractToFolder(destination), /already exists/i);
+			await writeFile(outputPath, 'old page');
+			await archive.extractToFolder(toNamespacedPath(destination), {overwrite: true});
+			assert.equal(await readFile(outputPath, 'utf8'), data);
+		}
+		finally
+		{
+			await archive.close();
+		}
+	});
+
+	test('creates an archive from a long source path', {
+		skip: process.platform !== 'win32',
+	}, async () => {
+		const sourcePath = windowsTestPath(directory, '読書📚.txt', 306);
+		const outputPath = join(directory, 'long-source.zip');
+		const file = {name: 'chapter/page.txt', data: 'A page from a long source path'};
+		assert.ok(outputPath.length < 260);
+		await mkdir(dirname(sourcePath), {recursive: true});
+		await writeFile(sourcePath, file.data);
+		await Archive.create(outputPath, [{sourcePath, path: file.name}]);
+		await assertArchiveFiles(outputPath, [file]);
+	});
+
+	test('creates an archive when only the temporary path is long', {
+		skip: process.platform !== 'win32',
+	}, async () => {
+		const outputPath = windowsTestPath(directory, 'temporary.zip', 250);
+		const outputDirectory = dirname(outputPath);
+		const sourcePath = join(directory, 'temporary-source.txt');
+		const file = {name: 'page.txt', data: 'A page written through a long temporary path'};
+		assert.ok(join(outputDirectory, '.7zip-native-00000000-0000-0000-0000-000000000000.tmp').length >= 260);
+		await mkdir(outputDirectory, {recursive: true});
+		await writeFile(sourcePath, file.data);
+		await Archive.create(outputPath, [{sourcePath, path: file.name}]);
+		assert.deepEqual(await readdir(outputDirectory), ['temporary.zip']);
+		await assertArchiveFiles(outputPath, [file]);
+	});
+
+	test('overwrites an existing archive at a long path', {
+		skip: process.platform !== 'win32',
+	}, async () => {
+		const outputPath = windowsTestPath(join(directory, 'overwrite-output'), '読書📚.zip', 306);
+		const outputDirectory = dirname(outputPath);
+		const sourcePath = join(directory, 'overwrite-source.txt');
+		const file = {name: 'new-page.txt', data: 'Replacement archive data'};
+		await mkdir(outputDirectory, {recursive: true});
+		await writeFile(sourcePath, file.data);
+		await writeFile(outputPath, makeStoredZip([{name: 'old-page.txt', data: 'Previous archive data'}]));
+		await Archive.create(outputPath, [{sourcePath, path: file.name}], {overwrite: true});
+		assert.deepEqual(await readdir(outputDirectory), ['読書📚.zip']);
+		await assertArchiveFiles(outputPath, [file]);
+	});
+
+	test('removes incomplete output at a long path on cancellation', {
+		skip: process.platform !== 'win32',
+	}, async () => {
+		const path = windowsTestPath(join(directory, 'cancelled-long-output'), 'large.bin', 306);
+		await assertCancelledFolderExtraction(dirname(path));
+	});
 });
 
 for(const format of ['zip', '7z', 'tar', 'wim'] as const)
@@ -1048,15 +1186,15 @@ test('cancels active folder extractions before rejecting', async () => {
 	}
 });
 
-test('cancels native file writes and removes incomplete overwritten outputs', async () => {
+async function assertCancelledFolderExtraction(destination: string): Promise<void>
+{
 	const localArchivePath = join(directory, 'cancelled-native-folder.zip');
-	const destination = join(directory, 'cancelled-native-folder-output');
 	const largeOutputPath = join(destination, 'large.bin');
 	await writeFile(localArchivePath, makeStoredZip([
 		{name: 'first.txt', data: 'first'},
 		{name: 'large.bin', data: 'x'.repeat(64 * 1024 * 1024)},
 	]));
-	await mkdir(destination);
+	await mkdir(destination, {recursive: true});
 	await writeFile(join(destination, 'first.txt'), 'old first');
 	await writeFile(largeOutputPath, 'old large');
 	const archive = await Archive.open(localArchivePath);
@@ -1082,6 +1220,10 @@ test('cancels native file writes and removes incomplete overwritten outputs', as
 	{
 		await archive.close();
 	}
+}
+
+test('cancels native file writes and removes incomplete overwritten outputs', async () => {
+	await assertCancelledFolderExtraction(join(directory, 'cancelled-native-folder-output'));
 });
 
 test('rejects archive path traversal before creating extraction output', async () => {

@@ -3,7 +3,7 @@ import {link, lstat, mkdir, rename, rm} from 'node:fs/promises';
 import {randomUUID} from 'node:crypto';
 import {createRequire} from 'node:module';
 import {availableParallelism} from 'node:os';
-import {dirname, extname, join, relative as relativePath, resolve, sep} from 'node:path';
+import {dirname, extname, join, relative as relativePath, resolve, sep, toNamespacedPath} from 'node:path';
 import {Readable, type Writable} from 'node:stream';
 import {pipeline} from 'node:stream/promises';
 import {
@@ -164,6 +164,12 @@ interface OutputPlan {
 	readonly segments: readonly string[];
 	readonly targetPath: string;
 	readonly isDirectory: boolean;
+}
+
+function nativeFilesystemPath(absolutePath: string): string
+{
+	// Win32 MAX_PATH is 260 UTF-16 code units, including the terminating NUL.
+	return absolutePath.length >= 260 ? toNamespacedPath(absolutePath) : absolutePath;
 }
 
 function safeEntrySegments(entryPath: string): string[]
@@ -396,7 +402,7 @@ async function normalizeCreateEntry(entry: ArchiveCreateEntry): Promise<NativeCr
 			`Archive creation source is not a regular file: ${sourcePath}`,
 		);
 	}
-	return {sourcePath, path: internalPath, mtimeMs: details.mtimeMs};
+	return {sourcePath: nativeFilesystemPath(sourcePath), path: internalPath, mtimeMs: details.mtimeMs};
 }
 
 async function ensureExtractionRoot(root: string): Promise<void>
@@ -614,7 +620,7 @@ export class Archive {
 		try
 		{
 			const handle = await native.open(
-				resolve(path),
+				nativeFilesystemPath(resolve(path)),
 				options.password,
 				enginePath,
 				deflateBufferSize,
@@ -752,7 +758,7 @@ export class Archive {
 		const temporaryPath = join(dirname(targetPath), `.7zip-native-${randomUUID()}.tmp`);
 		try
 		{
-			await native.create(temporaryPath, format, normalizedEntries, compressionLevel, enginePath);
+			await native.create(nativeFilesystemPath(temporaryPath), format, normalizedEntries, compressionLevel, enginePath);
 			if(options.overwrite)
 			{
 				await assertReplaceableOutput(targetPath);
@@ -1047,7 +1053,7 @@ export class Archive {
 					}
 					outputs.push({
 						id: plan.entry.id,
-						path: plan.targetPath,
+						path: nativeFilesystemPath(plan.targetPath),
 						overwrite: options.overwrite === true,
 					});
 				}
