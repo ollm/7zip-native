@@ -192,8 +192,7 @@ function sanitizeWindowsSegment(segment: string): string
 		return segment;
 	}
 	const sanitized = [...segment].map(character =>
-		character.charCodeAt(0) < 0x20 || '<>:|?*"'.includes(character) ? '_' : character,
-	).join('')
+		character.charCodeAt(0) < 0x20 || '<>:|?*"'.includes(character) ? '_' : character).join('')
 		.replace(/[. ]+$/g, trailing => '_'.repeat(trailing.length));
 	const reservedName = /^(con|prn|aux|nul|com[1-9]|lpt[1-9])/i.exec(sanitized);
 	if(reservedName)

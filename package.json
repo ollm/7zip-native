@@ -1,6 +1,6 @@
 {
 	"name": "7zip-native",
-	"version": "26.6.1",
+	"version": "26.6.2",
 	"description": "Native 7zip bindings for Node.js",
 	"main": "./dist/index.cjs",
 	"type": "module",
@@ -82,19 +82,19 @@
 	],
 	"devDependencies": {
 		"@eslint/js": "^10.0.1",
-		"@rollup/plugin-typescript": "^12.3.0",
-		"@stylistic/eslint-plugin": "^5.10.0",
-		"@types/node": "^26.6.5",
-		"7zip-bin-full": "^26.5.1",
-		"eslint": "^10.13.0",
-		"globals": "^17.14.0",
+		"@rollup/plugin-typescript": "^12.3.1",
+		"@stylistic/eslint-plugin": "^6.1.0",
+		"@types/node": "^26.6.11",
+		"7zip-bin-full": "^26.6.0",
+		"eslint": "^10.16.0",
+		"globals": "^17.15.0",
 		"jiti": "^2.7.0",
-		"node-gyp": "^12.4.0",
-		"rollup": "^4.64.7",
+		"node-gyp": "^13.1.0",
+		"rollup": "^4.70.0",
 		"rollup-plugin-dts": "^6.5.1",
 		"tslib": "^2.9.1",
 		"typescript": "^6.0.3",
-		"typescript-eslint": "^8.71.2"
+		"typescript-eslint": "^8.74.0"
 	},
 	"dependencies": {
 		"node-addon-api": "^8.9.2"

@@ -62,16 +62,16 @@ export interface ExtractToFolderOptions {
 	readonly signal?: AbortSignal;
 }
 
-export type ArchiveErrorCode
-	= | 'ERR_ARCHIVE_CLOSED'
-		| 'ERR_INVALID_ENTRY'
-		| 'ERR_INVALID_RANGE'
-		| 'ERR_RESOURCE_LIMIT'
-		| 'ERR_ARCHIVE_OPEN'
-		| 'ERR_ARCHIVE_PASSWORD'
-		| 'ERR_ARCHIVE_PATH'
-		| 'ERR_ARCHIVE_EXTRACT'
-		| 'ERR_ARCHIVE_CREATE';
+export type ArchiveErrorCode =
+	| 'ERR_ARCHIVE_CLOSED'
+	| 'ERR_INVALID_ENTRY'
+	| 'ERR_INVALID_RANGE'
+	| 'ERR_RESOURCE_LIMIT'
+	| 'ERR_ARCHIVE_OPEN'
+	| 'ERR_ARCHIVE_PASSWORD'
+	| 'ERR_ARCHIVE_PATH'
+	| 'ERR_ARCHIVE_EXTRACT'
+	| 'ERR_ARCHIVE_CREATE';
 
 export class ArchiveError extends Error {
 	constructor(readonly code: ArchiveErrorCode, message: string, options?: ErrorOptions) {

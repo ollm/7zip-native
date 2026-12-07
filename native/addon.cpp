@@ -66,6 +66,7 @@ using GetIsArcFunction = HRESULT (STDAPICALLTYPE *)(UInt32, Func_IsArc *);
 using SetDeflateInputBufferSizeFunction = HRESULT (STDAPICALLTYPE *)(UInt32);
 
 std::wstring FromUtf8(const std::string& value);
+std::filesystem::path NativePath(const std::string& path);
 
 #ifdef _WIN32
 using EngineModule = HMODULE;
@@ -125,8 +126,8 @@ void EnsureEngineLoaded(const std::string& path)
 		return;
 	}
 #ifdef _WIN32
-	const auto widePath = FromUtf8(path);
-	g_engineModule = ::LoadLibraryW(widePath.c_str());
+	const auto nativePath = NativePath(path);
+	g_engineModule = ::LoadLibraryW(nativePath.c_str());
 	if (g_engineModule == nullptr) {
 		throw std::runtime_error("Unable to load the bundled 7-Zip engine DLL");
 	}
@@ -199,7 +200,25 @@ void SecureErase(std::basic_string<Character>& value) noexcept
 std::filesystem::path NativePath(const std::string& path)
 {
 #ifdef _WIN32
-	return std::filesystem::path(FromUtf8(path));
+	auto widePath = FromUtf8(path);
+	std::replace(widePath.begin(), widePath.end(), L'/', L'\\');
+	if (widePath.size() >= 260
+		&& widePath.rfind(L"\\\\?\\", 0) != 0
+		&& widePath.rfind(L"\\\\.\\", 0) != 0) {
+		const bool uncPath = widePath.size() >= 2
+			&& widePath[0] == L'\\' && widePath[1] == L'\\';
+		const bool drivePath = widePath.size() >= 3
+			&& ((widePath[0] >= L'A' && widePath[0] <= L'Z')
+				|| (widePath[0] >= L'a' && widePath[0] <= L'z'))
+			&& widePath[1] == L':'
+			&& widePath[2] == L'\\';
+		if (uncPath) {
+			widePath = L"\\\\?\\UNC\\" + widePath.substr(2);
+		} else if (drivePath) {
+			widePath = L"\\\\?\\" + widePath;
+		}
+	}
+	return std::filesystem::path(widePath);
 #else
 	return std::filesystem::path(path);
 #endif
