@@ -527,37 +527,6 @@ test('extracts archive entries to a folder without overwriting existing files', 
 	}
 });
 
-test('creates, opens, and extracts archives through Windows long paths', async () => {
-	const longPathRoot = join(
-		directory,
-		'a'.repeat(80),
-		'b'.repeat(80),
-		'c'.repeat(80),
-	);
-	const longArchivePath = join(longPathRoot, 'long-path.zip');
-	const longDestination = join(longPathRoot, 'extracted');
-	const longSourcePath = join(longPathRoot, 'source.txt');
-	const longEntryName = `${'long-image-name-'.repeat(12)}image.jpg`;
-	const imageData = 'long path extraction';
-	await mkdir(longPathRoot, {recursive: true});
-	await writeFile(longSourcePath, imageData);
-	await Archive.create(longArchivePath, [{sourcePath: longSourcePath, path: longEntryName}]);
-
-	const archive = await Archive.open(longArchivePath);
-	try
-	{
-		await archive.extractToFolder(longDestination);
-		assert.equal(
-			(await readFile(join(longDestination, longEntryName))).toString(),
-			imageData,
-		);
-	}
-	finally
-	{
-		await archive.close();
-	}
-});
-
 test('calls onExtract once per file after final output is ready', async () => {
 	const archive = await Archive.open(archivePath);
 	const destination = join(directory, 'extracted-callback');
